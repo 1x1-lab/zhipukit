@@ -21,7 +21,29 @@ use tray::set_tray_highlight;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    // debug 构建不注册单实例插件，builder 不会再次被赋值
+    #[allow(unused_mut)]
+    let mut builder = tauri::Builder::default();
+
+    // 单实例保护，必须最先注册：重复启动的实例在该插件的 setup 阶段就把参数交给已运行的
+    // 实例并直接退出，不会再创建窗口和托盘图标。
+    // 仅正式构建启用：互斥锁名取自 identifier，开发构建若也启用，会与已安装在托盘中
+    // 运行的正式版互斥，导致 `tauri dev` 启动即退出。
+    #[cfg(not(debug_assertions))]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // 自启触发的重复启动保持后台，不弹出窗口
+            if argv.iter().any(|a| a == "--autostart") {
+                return;
+            }
+            let state = app.state::<AppState>();
+            if let Err(error) = tray::show_main_window(app, &state) {
+                log::error!("重复启动时显示主窗口失败: {}", error);
+            }
+        }));
+    }
+
+    builder
         .plugin(tauri_plugin_log::Builder::default().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
