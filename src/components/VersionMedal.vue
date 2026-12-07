@@ -304,9 +304,12 @@ function initBadge(canvas: HTMLCanvasElement, target: HTMLElement) {
     const progress = Math.min(1, (now - start) / duration)
     // 缓入缓出，和位置、缩放的移动节奏一致
     const eased = progress < 0.5 ? 2 * progress * progress : 1 - (-2 * progress + 2) ** 2 / 2
-    // 转满一圈后结束；最后一帧的角度正好是终点值
-    if (progress >= 1) spin = null
-    return from + (to - from) * eased
+    if (progress < 1) return from + (to - from) * eased
+    // 转满一圈后结束
+    spin = null
+    // 终点是 ±2π，朝向和正面相同，折算回 0 再留给后面。
+    // 原样留着的话，之后第一次拖拽松手回正会把这个整圈也算成转过的角度，要倒转一整圈才回到正面
+    return to % (Math.PI * 2)
   }
 
   /** 开始一次进出场旋转：从 from 转到 to（弧度），历时 duration 毫秒 */
@@ -381,12 +384,13 @@ function initBadge(canvas: HTMLCanvasElement, target: HTMLElement) {
   }
 
   // 切换放大状态时调用：让模型转一整圈。
-  // opening 为 true 是打开（正向转一圈），false 是关闭（反向转一圈）。
+  // opening 为 true 是打开（顺时针转一圈），false 是关闭（逆时针转一圈）。
+  // 顺时针以俯视为准：正面向左转，对应绕竖轴的负角度；逆时针则相反
   // 旋转时长与样式里 medal-flip-in / medal-flip-out 的时长保持一致
   resetView = (opening: boolean) => {
     // 从正面出发转一整圈后回到正面，所以起止都是正面，不会停在侧面
     const FULL_TURN = Math.PI * 2
-    startSpin(0, opening ? FULL_TURN : -FULL_TURN, opening ? 800 : 550)
+    startSpin(0, opening ? -FULL_TURN : FULL_TURN, opening ? 800 : 550)
   }
 }
 
@@ -436,7 +440,7 @@ function open() {
 function close() {
   if (!expanded.value || closing.value) return
   closing.value = true
-  // 关闭：模型反向转一整圈，同时沿原路缩小回到小勋章的位置
+  // 关闭：模型按打开的反方向（逆时针）转一整圈，同时沿原路缩小回到小勋章的位置
   resetView?.(false)
 }
 
